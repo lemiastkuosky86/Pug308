@@ -3163,20 +3163,20 @@ public class MainActivity extends Activity {
             float y=(event.getY()-(h-720*scale)/2f)/scale;
             if(event.getAction()==MotionEvent.ACTION_DOWN){
                 secretTriggered[0]=false;
-                // Area invisivel no canto superior esquerdo: pressione por 0,9 s para alternar.
-                if(x>=24f&&x<=116f&&y>=24f&&y<=116f){
+                // Toque secreto diretamente sobre o numero 308 no cabecalho da tela de descanso.
+                if(x>=665f&&x<=770f&&y>=68f&&y<=128f){
                     secretToggle[0]=()->{
                         tabataModeEnabled=!tabataModeEnabled;
                         secretTriggered[0]=true;
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                         v.invalidate();
                     };
-                    handler.postDelayed(secretToggle[0],900L);
+                    handler.postDelayed(secretToggle[0],0L);
                 }
                 return true;
             }
             if(event.getAction()==MotionEvent.ACTION_MOVE && secretToggle[0]!=null
-                    && (x<24f||x>116f||y<24f||y>116f)){
+                    && (x<665f||x>770f||y<68f||y>128f)){
                 handler.removeCallbacks(secretToggle[0]);secretToggle[0]=null;
                 return true;
             }
