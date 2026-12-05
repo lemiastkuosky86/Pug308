@@ -113,6 +113,8 @@ public class MainActivity extends Activity {
     private long radarModeNoticeUntil = 0L;
     private String radarModeNoticeText = "";
     private Dialog screenSaverDialog;
+    // Modo especial temporario; inicia desligado e e alternado pelo toque secreto na tela de descanso.
+    private boolean tabataModeEnabled = false;
     private long screenSaverDismissedAt = 0L;
     private static final long HOME_IDLE_MS = 180000L; // três minutos
     private static final long HOME_TRANSITION_MS = 780L; // transição de layout e dock mais suave
@@ -2880,6 +2882,7 @@ public class MainActivity extends Activity {
             }
             // Camada temporaria de mensagens especiais: fica atras do relogio e dos dados OEM.
             void drawTabataLayer(Canvas c,long now){
+                if(!tabataModeEnabled)return;
                 final String[] messages={
                     "Tabata", "Tabata", "Seu sorriso ilumina tudo", "Tabata",
                     "Tem algo muito especial em voce", "Tabata", "Tabata",
@@ -3151,12 +3154,35 @@ public class MainActivity extends Activity {
                 c.restore();
             }
         };
+        final boolean[] secretTriggered={false};
+        final Runnable[] secretToggle={null};
         clock.setOnTouchListener((v,event)->{
-            if(event.getAction()!=MotionEvent.ACTION_UP)return true;
             float w=v.getWidth(),h=v.getHeight(),scale=Math.min(w/1280f,h/720f);
-            if(scale<=0){dlg.dismiss();return true;}
+            if(scale<=0){if(event.getAction()==MotionEvent.ACTION_UP)dlg.dismiss();return true;}
             float x=(event.getX()-(w-1280*scale)/2f)/scale;
             float y=(event.getY()-(h-720*scale)/2f)/scale;
+            if(event.getAction()==MotionEvent.ACTION_DOWN){
+                secretTriggered[0]=false;
+                // Area invisivel no canto superior esquerdo: pressione por 0,9 s para alternar.
+                if(x>=24f&&x<=116f&&y>=24f&&y<=116f){
+                    secretToggle[0]=()->{
+                        tabataModeEnabled=!tabataModeEnabled;
+                        secretTriggered[0]=true;
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                        v.invalidate();
+                    };
+                    handler.postDelayed(secretToggle[0],900L);
+                }
+                return true;
+            }
+            if(event.getAction()==MotionEvent.ACTION_CANCEL){
+                if(secretToggle[0]!=null)handler.removeCallbacks(secretToggle[0]);
+                secretToggle[0]=null;secretTriggered[0]=false;return true;
+            }
+            if(event.getAction()!=MotionEvent.ACTION_UP)return true;
+            if(secretToggle[0]!=null)handler.removeCallbacks(secretToggle[0]);
+            secretToggle[0]=null;
+            if(secretTriggered[0]){secretTriggered[0]=false;return true;}
             if(y>=581f&&y<=693f){
                 if(x>=798f&&x<902f){toggleMute();v.invalidate();return true;}
                 if(mediaCtl!=null){
