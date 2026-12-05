@@ -3175,6 +3175,11 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+            if(event.getAction()==MotionEvent.ACTION_MOVE && secretToggle[0]!=null
+                    && (x<24f||x>116f||y<24f||y>116f)){
+                handler.removeCallbacks(secretToggle[0]);secretToggle[0]=null;
+                return true;
+            }
             if(event.getAction()==MotionEvent.ACTION_CANCEL){
                 if(secretToggle[0]!=null)handler.removeCallbacks(secretToggle[0]);
                 secretToggle[0]=null;secretTriggered[0]=false;return true;
