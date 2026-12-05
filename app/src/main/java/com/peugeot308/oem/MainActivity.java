@@ -3154,6 +3154,28 @@ public class MainActivity extends Activity {
                 c.restore();
             }
         };
+        // Duplo toque no botao fisico Voltar da central: alterna Tabata sem fechar o descanso.
+        // Um toque isolado continua fechando a tela, apos uma pequena janela para detectar o segundo.
+        final Runnable[] singleBackTap={null};
+        dlg.setOnKeyListener((dialog,keyCode,event)->{
+            if(keyCode!=KeyEvent.KEYCODE_BACK)return false;
+            if(event.getAction()==KeyEvent.ACTION_DOWN)return true;
+            if(event.getAction()!=KeyEvent.ACTION_UP)return true;
+            if(singleBackTap[0]!=null){
+                handler.removeCallbacks(singleBackTap[0]);
+                singleBackTap[0]=null;
+                tabataModeEnabled=!tabataModeEnabled;
+                clock.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                clock.invalidate();
+            }else{
+                singleBackTap[0]=()->{
+                    singleBackTap[0]=null;
+                    if(screenSaverDialog==dlg&&dlg.isShowing())dlg.dismiss();
+                };
+                handler.postDelayed(singleBackTap[0],480L);
+            }
+            return true;
+        });
         final boolean[] secretTriggered={false};
         final Runnable[] secretToggle={null};
         clock.setOnTouchListener((v,event)->{
