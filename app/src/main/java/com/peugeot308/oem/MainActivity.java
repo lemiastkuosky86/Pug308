@@ -2878,6 +2878,35 @@ public class MainActivity extends Activity {
                     result=result.substring(0,result.length()-1);
                 return result+"…";
             }
+            // Camada temporaria de mensagens especiais: fica atras do relogio e dos dados OEM.
+            void drawTabataLayer(Canvas c,long now){
+                final String[] messages={
+                    "Tabata", "Tabata", "Seu sorriso ilumina tudo", "Tabata",
+                    "Tem algo muito especial em voce", "Tabata", "Tabata",
+                    "Voce e linda, por dentro e por fora"
+                };
+                final float[][] positions={
+                    {640f,205f}, {640f,535f}, {640f,190f}, {640f,545f},
+                    {640f,205f}, {640f,535f}, {640f,190f}, {640f,545f}
+                };
+                final long cycleMs=6200L;
+                long elapsed=now% (cycleMs*messages.length);
+                int index=(int)(elapsed/cycleMs);
+                float phase=(elapsed%cycleMs)/(float)cycleMs;
+                float fade=Math.min(1f,Math.min(phase/.20f,(1f-phase)/.20f));
+                if(fade<=0f)return;
+                boolean isName=messages[index].equals("Tabata");
+                paint.reset();
+                paint.setAntiAlias(true);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTypeface(Typeface.create(isName?"sans-serif-light":"sans-serif",Typeface.NORMAL));
+                paint.setTextSize(isName?52f:31f);
+                paint.setColor(isName?0xffE9B9D0:0xffD7C5D0);
+                paint.setAlpha((int)((isName?66f:49f)*fade));
+                float drift=(float)Math.sin(phase*Math.PI*2.0)*9f;
+                c.drawText(messages[index],positions[index][0],positions[index][1]+drift,paint);
+            }
             // Glifo meteorológico de traço fino, sem animação nem objetos pesados.
             void weatherGlyph(Canvas c,float x,float y,int code){
                 paint.setStyle(Paint.Style.STROKE);
@@ -2992,7 +3021,7 @@ public class MainActivity extends Activity {
                         c.drawCircle(star[0],star[1],star[2],paint);
                     }
                 }
-                if(cometStartMs<0L&&skyNow>=nextCometMs)beginComet(skyNow);
+                // Nome aparece em cinco de oito ciclos; frases entram entre as aparicoes.\n                drawTabataLayer(c,skyNow);\n                if(cometStartMs<0L&&skyNow>=nextCometMs)beginComet(skyNow);
                 if(cometStartMs>=0L){
                     float t=(skyNow-cometStartMs)/(float)cometDurationMs;
                     if(t>=1f){
