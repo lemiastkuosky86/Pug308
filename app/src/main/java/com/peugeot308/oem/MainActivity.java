@@ -817,6 +817,7 @@ public class MainActivity extends Activity {
                     .putBoolean("home_idle_restored_162", true).apply();
         }
         screenSaverEnabled = prefs.getBoolean("screensaver_enabled", true);
+        tabataModeEnabled = prefs.getBoolean("tabata_mode_enabled", false);
         // v1.68: padrão passa de 10 para 5 minutos na atualização.
         // Valores personalizados acima de 10 minutos permanecem inalterados.
         int savedSaverSeconds = prefs.getInt("screensaver_seconds", 600);
@@ -3165,6 +3166,7 @@ public class MainActivity extends Activity {
                 handler.removeCallbacks(singleBackTap[0]);
                 singleBackTap[0]=null;
                 tabataModeEnabled=!tabataModeEnabled;
+                getPreferences(0).edit().putBoolean("tabata_mode_enabled",tabataModeEnabled).apply();
                 clock.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                 clock.invalidate();
             }else{
@@ -3189,6 +3191,7 @@ public class MainActivity extends Activity {
                 if(x>=665f&&x<=770f&&y>=68f&&y<=128f){
                     secretToggle[0]=()->{
                         tabataModeEnabled=!tabataModeEnabled;
+                        getPreferences(0).edit().putBoolean("tabata_mode_enabled",tabataModeEnabled).apply();
                         secretTriggered[0]=true;
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                         v.invalidate();
@@ -3324,6 +3327,13 @@ public class MainActivity extends Activity {
                         screenSaverEnabled=checked; getPreferences(0).edit().putBoolean("screensaver_enabled", checked).apply();
                         resetHomeIdleTimer();
                     });
+                    switchRow(page, "Modo Tabata (frases na tela de descanso)", tabataModeEnabled, (v,checked)->{
+                        tabataModeEnabled=checked;
+                        getPreferences(0).edit().putBoolean("tabata_mode_enabled", checked).apply();
+                        if(screenSaverDialog!=null && screenSaverDialog.isShowing()) screenSaverDialog.dismiss();
+                        snack(checked ? "Modo Tabata ativado" : "Modo Tabata desativado");
+                    });
+                    page.addView(label("Ativado: as frases da Tabata aparecem automaticamente na tela de descanso. A escolha fica salva mesmo após desligar a central.",12,cMuted,false));
                     stepperRow(page, "Iniciar após", screenSaverSeconds / 60, 5, 60, 5, " min", val->{
                         screenSaverSeconds=val * 60;
                         getPreferences(0).edit().putInt("screensaver_seconds",screenSaverSeconds).apply();
