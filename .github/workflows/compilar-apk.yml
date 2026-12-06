@@ -4,7 +4,7 @@ name: Compilar Peugeot 308 APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, especial-tabata-v1.82]
 
 permissions:
   contents: read
