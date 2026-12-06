@@ -2864,7 +2864,7 @@ public class MainActivity extends Activity {
                     if(screenSaverDialog==dlg&&dlg.isShowing()){
                         invalidate();
                         // 190 pequenos pontos sem filtros custosos; ~5 FPS de ceu.
-                        postDelayed(this,cometStartMs>=0L?90L:210L);
+                        postDelayed(this,tabataBusy?55L:(cometStartMs>=0L?90L:210L));
                     }
                 }
             };
@@ -2881,35 +2881,173 @@ public class MainActivity extends Activity {
                     result=result.substring(0,result.length()-1);
                 return result+"…";
             }
-            // Camada temporaria de mensagens especiais: fica atras do relogio e dos dados OEM.
+            // ---- Modo Tabata: a cada 15 s, por 8 s, uma mensagem ocupa a tela inteira ----
+            boolean tabataBusy=false;
+            final Path tabataHeart=new Path();
+            final String[] tabataPhrases={
+                "Você é a minha parte favorita do dia",
+                "Se eu errar o caminho, a culpa é do seu sorriso",
+                "Meu GPS só tem um destino: você",
+                "Cuidado: olhar pra você vicia",
+                "Sorte a minha ter você de copiloto pra vida toda",
+                "Poderia ser 36? Poderia né?! Mas aceito mesmo assim.",
+                "Se beleza fosse crime, você pegava prisão perpétua",
+                "Passei o dia pensando em você. De novo.",
+                "Já falei hoje que você é linda? Então tá na hora",
+                "Seu abraço é o meu lugar favorito",
+                "Você me deixa sem palavras, e olha que eu falo muito"
+            };
+            String tabataName(long cycle){
+                return ((cycle*37L+11L)%10L)<4L?"Pequena":"Tabata";
+            }
+            int tabataColor(int rgb,float alpha01){
+                int a=Math.max(0,Math.min(255,Math.round(alpha01*255f)));
+                return (a<<24)|(rgb&0x00FFFFFF);
+            }
+            void tabataHeartShape(Canvas c,float cx,float cy,float s,int rgb,float alpha01){
+                tabataHeart.reset();
+                tabataHeart.moveTo(0f,s*.92f);
+                tabataHeart.cubicTo(-s*1.7f,-s*.15f,-s*.75f,-s*1.25f,0f,-s*.42f);
+                tabataHeart.cubicTo(s*.75f,-s*1.25f,s*1.7f,-s*.15f,0f,s*.92f);
+                tabataHeart.close();
+                paint.reset();paint.setAntiAlias(true);paint.setStyle(Paint.Style.FILL);
+                paint.setColor(tabataColor(rgb,alpha01));
+                c.save();c.translate(cx,cy);c.drawPath(tabataHeart,paint);c.restore();
+            }
+            void tabataSparkle(Canvas c,float x,float y,float r,float alpha01){
+                paint.reset();paint.setAntiAlias(true);paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(tabataColor(0xFFF1D6,alpha01));
+                paint.setStrokeWidth(2.4f);
+                c.drawLine(x-r,y,x+r,y,paint);c.drawLine(x,y-r,x,y+r,paint);
+                paint.setStrokeWidth(1.6f);
+                float d=r*.5f;
+                c.drawLine(x-d,y-d,x+d,y+d,paint);c.drawLine(x-d,y+d,x+d,y-d,paint);
+            }
+            void tabataDivider(Canvas c,float y,float v){
+                paint.reset();paint.setAntiAlias(true);paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2f);paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setShader(new LinearGradient(380f,0f,900f,0f,
+                    new int[]{tabataColor(0xFFD9A0,0f),tabataColor(0xFFD9A0,.92f*v),tabataColor(0xFFD9A0,0f)},
+                    new float[]{0f,.5f,1f},Shader.TileMode.CLAMP));
+                c.drawLine(380f,y,900f,y,paint);
+                paint.setShader(null);
+                paint.setStyle(Paint.Style.FILL);paint.setColor(tabataColor(0xFFD9A0,v));
+                c.save();c.translate(640f,y);c.rotate(45f);c.drawRect(-6f,-6f,6f,6f,paint);c.restore();
+            }
+            ArrayList<String> tabataWrap(String text,Typeface face,float size,float maxW){
+                paint.reset();paint.setAntiAlias(true);paint.setTypeface(face);paint.setTextSize(size);
+                ArrayList<String> out=new ArrayList<>();
+                if(paint.measureText(text)<=maxW){out.add(text);return out;}
+                String[] words=text.split(" ");
+                float bestWidth=Float.MAX_VALUE;
+                String best1=null,best2=null;
+                for(int k=1;k<words.length;k++){
+                    StringBuilder left=new StringBuilder(),right=new StringBuilder();
+                    for(int i=0;i<words.length;i++){
+                        StringBuilder target=i<k?left:right;
+                        if(target.length()>0)target.append(' ');
+                        target.append(words[i]);
+                    }
+                    float widest=Math.max(paint.measureText(left.toString()),paint.measureText(right.toString()));
+                    if(widest<=maxW&&widest<bestWidth){bestWidth=widest;best1=left.toString();best2=right.toString();}
+                }
+                if(best1!=null){out.add(best1);out.add(best2);return out;}
+                StringBuilder line=new StringBuilder();
+                for(String word:words){
+                    String test=line.length()==0?word:line.toString()+" "+word;
+                    if(paint.measureText(test)>maxW&&line.length()>0){
+                        out.add(line.toString());line=new StringBuilder(word);
+                    } else line=new StringBuilder(test);
+                }
+                if(line.length()>0)out.add(line.toString());
+                return out;
+            }
             void drawTabataLayer(Canvas c,long now){
+                tabataBusy=false;
                 if(!tabataModeEnabled)return;
-                final String[] messages={
-                    "Tabata", "Tabata", "Seu sorriso ilumina tudo", "Tabata",
-                    "Tem algo muito especial em voce", "Tabata", "Tabata",
-                    "Voce e linda, por dentro e por fora"
-                };
-                final float[][] positions={
-                    {640f,205f}, {640f,535f}, {640f,190f}, {640f,545f},
-                    {640f,205f}, {640f,535f}, {640f,190f}, {640f,545f}
-                };
-                final long cycleMs=6200L;
-                long elapsed=now% (cycleMs*messages.length);
-                int index=(int)(elapsed/cycleMs);
-                float phase=(elapsed%cycleMs)/(float)cycleMs;
-                float fade=Math.min(1f,Math.min(phase/.20f,(1f-phase)/.20f));
-                if(fade<=0f)return;
-                boolean isName=messages[index].equals("Tabata");
-                paint.reset();
-                paint.setAntiAlias(true);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setTextAlign(Paint.Align.CENTER);
-                paint.setTypeface(Typeface.create(isName?"sans-serif-light":"sans-serif",Typeface.NORMAL));
-                paint.setTextSize(isName?52f:31f);
-                paint.setColor(isName?0xffE9B9D0:0xffD7C5D0);
-                paint.setAlpha((int)((isName?66f:49f)*fade));
-                float drift=(float)Math.sin(phase*Math.PI*2.0)*9f;
-                c.drawText(messages[index],positions[index][0],positions[index][1]+drift,paint);
+                final long period=15000L,visible=8000L,fadeMs=1400L;
+                long t=now%period;
+                if(t>=visible)return;
+                float fin=Math.min(1f,t/(float)fadeMs);
+                float fout=Math.min(1f,(visible-t)/(float)fadeMs);
+                float v=Math.min(fin,fout);
+                v=v*v*(3f-2f*v);
+                if(v<=.004f)return;
+                tabataBusy=true;
+                int moment=(int)((now/period)%(tabataPhrases.length*2L));
+                String displayName=tabataName(now/period);
+                boolean hero=moment%2==0;
+                String phrase=hero?null:tabataPhrases[moment/2];
+                float seconds=now/1000f;
+                // 1) escurece relogio e dados para a mensagem aparecer
+                paint.reset();paint.setStyle(Paint.Style.FILL);
+                paint.setColor(tabataColor(0x000000,.878f*v));
+                c.drawRect(0f,0f,1280f,720f,paint);
+                // 2) halo rosado no centro
+                paint.reset();paint.setAntiAlias(true);
+                paint.setShader(new RadialGradient(640f,360f,560f,
+                    new int[]{tabataColor(0xFF6E9C,.337f*v),tabataColor(0xFFB070,.118f*v),0x00000000},
+                    new float[]{0f,.58f,1f},Shader.TileMode.CLAMP));
+                c.drawRect(0f,0f,1280f,720f,paint);
+                paint.setShader(null);
+                // 3) coracoes subindo devagar
+                for(int i=0;i<14;i++){
+                    float life=9000f+i*430f;
+                    float ph=((now+i*2300L)%(long)life)/life;
+                    float x=130f+((i*197)%1020)+(float)Math.sin(seconds*.9f+i*1.7f)*22f;
+                    float y=690f-ph*660f;
+                    float f=(float)Math.sin(Math.PI*ph);
+                    tabataHeartShape(c,x,y,7f+(i%4)*3.2f,(i%3==0)?0xFFD9A0:0xFF8FB1,.59f*f*v);
+                }
+                // 4) brilhos piscando nas laterais
+                final float[][] sparks={{110f,300f,14f},{1170f,330f,12f},{150f,520f,10f},{1130f,500f,13f},
+                    {300f,120f,9f},{980f,110f,12f},{520f,610f,11f},{800f,630f,10f}};
+                for(int i=0;i<sparks.length;i++){
+                    float tw=.5f+.5f*(float)Math.sin(seconds*2.1f+i*1.3f);
+                    tabataSparkle(c,sparks[i][0],sparks[i][1],sparks[i][2]*(.7f+.5f*tw),.86f*tw*v);
+                }
+                // 5) coracao principal pulsando
+                float beat=1f+.07f*(float)Math.sin(seconds*5.2f);
+                float heartY=hero?172f:196f;
+                paint.reset();paint.setAntiAlias(true);
+                paint.setShader(new RadialGradient(640f,heartY,90f,
+                    tabataColor(0xFF4F86,.43f*v),tabataColor(0xFF4F86,0f),Shader.TileMode.CLAMP));
+                c.drawCircle(640f,heartY,90f,paint);
+                paint.setShader(null);
+                tabataHeartShape(c,640f,heartY,32f*beat,0xFF6F9C,v);
+                if(hero){
+                    paint.reset();paint.setAntiAlias(true);
+                    paint.setTypeface(Typeface.create("cursive",Typeface.NORMAL));
+                    paint.setTextSize(196f);paint.setTextAlign(Paint.Align.CENTER);
+                    float nameWidth=paint.measureText(displayName);
+                    paint.setShader(new LinearGradient(640f-nameWidth/2f,0f,640f+nameWidth/2f,0f,
+                        new int[]{0xFFFFE2B0,0xFFFF9DBB,0xFFFFE2B0},null,Shader.TileMode.CLAMP));
+                    paint.setAlpha(Math.round(255f*v));
+                    paint.setShadowLayer(34f,0f,0f,tabataColor(0xFF6E9C,.82f*v));
+                    c.drawText(displayName,640f,420f,paint);
+                    paint.clearShadowLayer();paint.setShader(null);
+                    tabataDivider(c,486f,v);
+                } else {
+                    Typeface serif=Typeface.create(Typeface.SERIF,Typeface.ITALIC);
+                    float size=72f;
+                    ArrayList<String> lines=tabataWrap(phrase,serif,size,1000f);
+                    if(lines.size()>2){size=60f;lines=tabataWrap(phrase,serif,size,1000f);}
+                    paint.reset();paint.setAntiAlias(true);paint.setTypeface(serif);paint.setTextSize(size);
+                    paint.setTextAlign(Paint.Align.CENTER);paint.setColor(0xFFFFF3E6);
+                    paint.setAlpha(Math.round(255f*v));
+                    paint.setShadowLayer(26f,0f,0f,tabataColor(0xFF6E9C,.7f*v));
+                    float lineHeight=size*1.22f;
+                    float firstBase=350f-(lines.size()-1)*lineHeight/2f+size*.30f;
+                    for(int i=0;i<lines.size();i++)c.drawText(lines.get(i),640f,firstBase+i*lineHeight,paint);
+                    paint.clearShadowLayer();
+                    tabataDivider(c,476f,v);
+                    paint.reset();paint.setAntiAlias(true);
+                    paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+                    paint.setTextSize(28f);paint.setLetterSpacing(.35f);
+                    paint.setTextAlign(Paint.Align.CENTER);
+                    paint.setColor(tabataColor(0xFFD9A0,v));
+                    c.drawText(displayName.toUpperCase(new Locale("pt","BR")),640f,530f,paint);
+                }
             }
             // Glifo meteorológico de traço fino, sem animação nem objetos pesados.
             void weatherGlyph(Canvas c,float x,float y,int code){
@@ -3025,8 +3163,6 @@ public class MainActivity extends Activity {
                         c.drawCircle(star[0],star[1],star[2],paint);
                     }
                 }
-                // Nome aparece em cinco de oito ciclos; frases entram entre as aparicoes.
-                drawTabataLayer(c,skyNow);
                 if(cometStartMs<0L&&skyNow>=nextCometMs)beginComet(skyNow);
                 if(cometStartMs>=0L){
                     float t=(skyNow-cometStartMs)/(float)cometDurationMs;
@@ -3154,6 +3290,8 @@ public class MainActivity extends Activity {
                 transport(c,956f,636f,1,mediaCtl!=null);
                 transport(c,1062f,636f,2,mediaCtl!=null);
                 transport(c,1168f,636f,3,mediaCtl!=null);
+                // Por cima de tudo: o momento Tabata escurece o relogio e mostra a mensagem.
+                drawTabataLayer(c,SystemClock.uptimeMillis());
                 c.restore();
             }
         };
