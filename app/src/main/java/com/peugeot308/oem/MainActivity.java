@@ -113,6 +113,8 @@ public class MainActivity extends Activity {
     private long radarModeNoticeUntil = 0L;
     private String radarModeNoticeText = "";
     private Dialog screenSaverDialog;
+    // Modo especial temporario; inicia desligado e e alternado pelo toque secreto na tela de descanso.
+    private boolean tabataModeEnabled = false;
     private long screenSaverDismissedAt = 0L;
     private static final long HOME_IDLE_MS = 180000L; // três minutos
     private static final long HOME_TRANSITION_MS = 780L; // transição de layout e dock mais suave
@@ -815,6 +817,7 @@ public class MainActivity extends Activity {
                     .putBoolean("home_idle_restored_162", true).apply();
         }
         screenSaverEnabled = prefs.getBoolean("screensaver_enabled", true);
+        tabataModeEnabled = prefs.getBoolean("tabata_mode_enabled", false);
         // v1.68: padrão passa de 10 para 5 minutos na atualização.
         // Valores personalizados acima de 10 minutos permanecem inalterados.
         int savedSaverSeconds = prefs.getInt("screensaver_seconds", 600);
@@ -2878,6 +2881,36 @@ public class MainActivity extends Activity {
                     result=result.substring(0,result.length()-1);
                 return result+"…";
             }
+            // Camada temporaria de mensagens especiais: fica atras do relogio e dos dados OEM.
+            void drawTabataLayer(Canvas c,long now){
+                if(!tabataModeEnabled)return;
+                final String[] messages={
+                    "Tabata", "Tabata", "Seu sorriso ilumina tudo", "Tabata",
+                    "Tem algo muito especial em voce", "Tabata", "Tabata",
+                    "Voce e linda, por dentro e por fora"
+                };
+                final float[][] positions={
+                    {640f,205f}, {640f,535f}, {640f,190f}, {640f,545f},
+                    {640f,205f}, {640f,535f}, {640f,190f}, {640f,545f}
+                };
+                final long cycleMs=6200L;
+                long elapsed=now% (cycleMs*messages.length);
+                int index=(int)(elapsed/cycleMs);
+                float phase=(elapsed%cycleMs)/(float)cycleMs;
+                float fade=Math.min(1f,Math.min(phase/.20f,(1f-phase)/.20f));
+                if(fade<=0f)return;
+                boolean isName=messages[index].equals("Tabata");
+                paint.reset();
+                paint.setAntiAlias(true);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTypeface(Typeface.create(isName?"sans-serif-light":"sans-serif",Typeface.NORMAL));
+                paint.setTextSize(isName?52f:31f);
+                paint.setColor(isName?0xffE9B9D0:0xffD7C5D0);
+                paint.setAlpha((int)((isName?66f:49f)*fade));
+                float drift=(float)Math.sin(phase*Math.PI*2.0)*9f;
+                c.drawText(messages[index],positions[index][0],positions[index][1]+drift,paint);
+            }
             // Glifo meteorológico de traço fino, sem animação nem objetos pesados.
             void weatherGlyph(Canvas c,float x,float y,int code){
                 paint.setStyle(Paint.Style.STROKE);
@@ -2992,6 +3025,8 @@ public class MainActivity extends Activity {
                         c.drawCircle(star[0],star[1],star[2],paint);
                     }
                 }
+                // Nome aparece em cinco de oito ciclos; frases entram entre as aparicoes.
+                drawTabataLayer(c,skyNow);
                 if(cometStartMs<0L&&skyNow>=nextCometMs)beginComet(skyNow);
                 if(cometStartMs>=0L){
                     float t=(skyNow-cometStartMs)/(float)cometDurationMs;
@@ -3122,12 +3157,64 @@ public class MainActivity extends Activity {
                 c.restore();
             }
         };
+        // Duplo toque no botao fisico Voltar da central: alterna Tabata sem fechar o descanso.
+        // Um toque isolado continua fechando a tela, apos uma pequena janela para detectar o segundo.
+        final Runnable[] singleBackTap={null};
+        dlg.setOnKeyListener((dialog,keyCode,event)->{
+            if(keyCode!=KeyEvent.KEYCODE_BACK)return false;
+            if(event.getAction()==KeyEvent.ACTION_DOWN)return true;
+            if(event.getAction()!=KeyEvent.ACTION_UP)return true;
+            if(singleBackTap[0]!=null){
+                handler.removeCallbacks(singleBackTap[0]);
+                singleBackTap[0]=null;
+                tabataModeEnabled=!tabataModeEnabled;
+                getPreferences(0).edit().putBoolean("tabata_mode_enabled",tabataModeEnabled).apply();
+                clock.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                clock.invalidate();
+            }else{
+                singleBackTap[0]=()->{
+                    singleBackTap[0]=null;
+                    if(screenSaverDialog==dlg&&dlg.isShowing())dlg.dismiss();
+                };
+                handler.postDelayed(singleBackTap[0],480L);
+            }
+            return true;
+        });
+        final boolean[] secretTriggered={false};
+        final Runnable[] secretToggle={null};
         clock.setOnTouchListener((v,event)->{
-            if(event.getAction()!=MotionEvent.ACTION_UP)return true;
             float w=v.getWidth(),h=v.getHeight(),scale=Math.min(w/1280f,h/720f);
-            if(scale<=0){dlg.dismiss();return true;}
+            if(scale<=0){if(event.getAction()==MotionEvent.ACTION_UP)dlg.dismiss();return true;}
             float x=(event.getX()-(w-1280*scale)/2f)/scale;
             float y=(event.getY()-(h-720*scale)/2f)/scale;
+            if(event.getAction()==MotionEvent.ACTION_DOWN){
+                secretTriggered[0]=false;
+                // Toque secreto diretamente sobre o numero 308 no cabecalho da tela de descanso.
+                if(x>=665f&&x<=770f&&y>=68f&&y<=128f){
+                    secretToggle[0]=()->{
+                        tabataModeEnabled=!tabataModeEnabled;
+                        getPreferences(0).edit().putBoolean("tabata_mode_enabled",tabataModeEnabled).apply();
+                        secretTriggered[0]=true;
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                        v.invalidate();
+                    };
+                    handler.postDelayed(secretToggle[0],0L);
+                }
+                return true;
+            }
+            if(event.getAction()==MotionEvent.ACTION_MOVE && secretToggle[0]!=null
+                    && (x<665f||x>770f||y<68f||y>128f)){
+                handler.removeCallbacks(secretToggle[0]);secretToggle[0]=null;
+                return true;
+            }
+            if(event.getAction()==MotionEvent.ACTION_CANCEL){
+                if(secretToggle[0]!=null)handler.removeCallbacks(secretToggle[0]);
+                secretToggle[0]=null;secretTriggered[0]=false;return true;
+            }
+            if(event.getAction()!=MotionEvent.ACTION_UP)return true;
+            if(secretToggle[0]!=null)handler.removeCallbacks(secretToggle[0]);
+            secretToggle[0]=null;
+            if(secretTriggered[0]){secretTriggered[0]=false;return true;}
             if(y>=581f&&y<=693f){
                 if(x>=798f&&x<902f){toggleMute();v.invalidate();return true;}
                 if(mediaCtl!=null){
@@ -3242,6 +3329,13 @@ public class MainActivity extends Activity {
                         screenSaverEnabled=checked; getPreferences(0).edit().putBoolean("screensaver_enabled", checked).apply();
                         resetHomeIdleTimer();
                     });
+                    switchRow(page, "Modo Tabata (frases na tela de descanso)", tabataModeEnabled, (v,checked)->{
+                        tabataModeEnabled=checked;
+                        getPreferences(0).edit().putBoolean("tabata_mode_enabled", checked).apply();
+                        if(screenSaverDialog!=null && screenSaverDialog.isShowing()) screenSaverDialog.dismiss();
+                        snack(checked ? "Modo Tabata ativado" : "Modo Tabata desativado");
+                    });
+                    page.addView(label("Ativado: as frases da Tabata aparecem automaticamente na tela de descanso. A escolha fica salva mesmo após desligar a central.",12,cMuted,false));
                     stepperRow(page, "Iniciar após", screenSaverSeconds / 60, 5, 60, 5, " min", val->{
                         screenSaverSeconds=val * 60;
                         getPreferences(0).edit().putInt("screensaver_seconds",screenSaverSeconds).apply();
